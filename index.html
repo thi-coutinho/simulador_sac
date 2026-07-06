@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulador SAC</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+
+<body class="bg-light">
+  <div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h3 mb-0">Simulador de financiamento SAC</h1>
+      <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#configModal">✏️ Editar</button>
+    </div>
+
+    <div id="summary" class="row g-3 mb-4"></div>
+
+    <div class="card">
+      <div class="card-header fw-semibold">Parcelas</div>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Parcela</th>
+              <th>Valor da parcela</th>
+              <th>Juros</th>
+              <th>Amortização SAC</th>
+              <th>Amortização extra</th>
+              <th>Saldo devedor</th>
+            </tr>
+          </thead>
+          <tbody id="installmentsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="configModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Editar simulação</h5>
+          <button class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label class="form-label">Valor do imóvel</label>
+              <input id="propertyValue" class="form-control" type="number" step="0.01">
+              <small class="text-muted">Default: R$ 1.000.000,00</small>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">Valor de entrada</label>
+              <input id="downPayment" class="form-control" type="number" step="0.01">
+              <small class="text-muted">Default: R$ 500.000,00</small>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">Taxa efetiva a.a. (%)</label>
+              <input id="annualRate" class="form-control" type="number" step="0.01">
+              <small class="text-muted">Default: 11,49% a.a.</small>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">Meses de financiamento</label>
+              <input id="months" class="form-control" type="number" step="1">
+              <small class="text-muted">Default: 420 meses</small>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">Data da 1ª parcela</label>
+              <input id="firstDueDate" class="form-control" type="date">
+            </div>
+          </div>
+
+          <hr>
+
+          <h6>Amortizações com data definida</h6>
+          <div class="row g-2 mb-2">
+            <div class="col-md-4">
+              <input id="oneTimeDate" class="form-control" type="date">
+            </div>
+            <div class="col-md-4">
+              <input id="oneTimeAmount" class="form-control" type="number" step="0.01" placeholder="Valor">
+            </div>
+            <div class="col-md-4">
+              <button class="btn btn-outline-primary w-100" onclick="addOneTime()">Adicionar</button>
+            </div>
+          </div>
+          <ul id="oneTimeList" class="list-group mb-4"></ul>
+
+          <h6>Amortizações periódicas</h6>
+          <div class="row g-2 mb-2">
+            <div class="col-md-3">
+              <input id="periodicAmount" class="form-control" type="number" step="0.01" placeholder="Valor">
+            </div>
+            <div class="col-md-3">
+              <input id="periodicEvery" class="form-control" type="number" step="1" placeholder="A cada">
+            </div>
+            <div class="col-md-3">
+              <select id="periodicUnit" class="form-select">
+                <option value="months">Meses</option>
+                <option value="years">Anos</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <input id="periodicStart" class="form-control" type="number" step="1" placeholder="A partir da parcela">
+            </div>
+            <div class="col-12">
+              <button class="btn btn-outline-primary w-100" onclick="addPeriodic()">Adicionar periodicidade</button>
+            </div>
+          </div>
+          <ul id="periodicList" class="list-group"></ul>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button class="btn btn-primary" onclick="saveAndCalculate()">Salvar e calcular</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "sac-simulator-config";
+
+    const defaults = {
+      propertyValue: 1000000,
+      downPayment: 500000,
+      annualRate: 11.49,
+      months: 420,
+      firstDueDate: new Date().toISOString().slice(0, 10),
+      oneTimeAmortizations: [],
+      periodicAmortizations: []
+    };
+
+    let config = loadConfig();
+
+    function money(value) {
+      return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    }
+
+    function percent(value) {
+      return value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
+    }
+
+    function loadConfig() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      return saved ? { ...defaults, ...JSON.parse(saved) } : { ...defaults };
+    }
+
+    function saveConfig() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    }
+
+    function fillForm() {
+      propertyValue.value = config.propertyValue;
+      downPayment.value = config.downPayment;
+      annualRate.value = config.annualRate;
+      months.value = config.months;
+      firstDueDate.value = config.firstDueDate;
+      renderAmortizationLists();
+    }
+
+    function readForm() {
+      config.propertyValue = Number(propertyValue.value || defaults.propertyValue);
+      config.downPayment = Number(downPayment.value || defaults.downPayment);
+      config.annualRate = Number(annualRate.value || defaults.annualRate);
+      config.months = Number(months.value || defaults.months);
+      config.firstDueDate = firstDueDate.value || defaults.firstDueDate;
+    }
+
+    function addMonths(date, monthsToAdd) {
+      const d = new Date(date + "T00:00:00");
+      d.setMonth(d.getMonth() + monthsToAdd);
+      return d;
+    }
+
+    function monthDiff(fromDate, toDate) {
+      const from = new Date(fromDate + "T00:00:00");
+      const to = new Date(toDate + "T00:00:00");
+      return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+    }
+
+    function addOneTime() {
+      const date = oneTimeDate.value;
+      const amount = Number(oneTimeAmount.value);
+
+      if (!date || amount <= 0) return;
+
+      config.oneTimeAmortizations.push({ date, amount });
+      oneTimeDate.value = "";
+      oneTimeAmount.value = "";
+      renderAmortizationLists();
+    }
+
+    function addPeriodic() {
+      const amount = Number(periodicAmount.value);
+      const every = Number(periodicEvery.value);
+      const unit = periodicUnit.value;
+      const startInstallment = Number(periodicStart.value || 1);
+
+      if (amount <= 0 || every <= 0 || startInstallment <= 0) return;
+
+      config.periodicAmortizations.push({ amount, every, unit, startInstallment });
+
+      periodicAmount.value = "";
+      periodicEvery.value = "";
+      periodicStart.value = "";
+      renderAmortizationLists();
+    }
+
+    function removeOneTime(index) {
+      config.oneTimeAmortizations.splice(index, 1);
+      renderAmortizationLists();
+    }
+
+    function removePeriodic(index) {
+      config.periodicAmortizations.splice(index, 1);
+      renderAmortizationLists();
+    }
+
+    function renderAmortizationLists() {
+      oneTimeList.innerHTML = config.oneTimeAmortizations.map((a, i) => `
+    <li class="list-group-item d-flex justify-content-between align-items-center">
+      <span>${new Date(a.date + "T00:00:00").toLocaleDateString("pt-BR")} — ${money(a.amount)}</span>
+      <button class="btn btn-sm btn-outline-danger" onclick="removeOneTime(${i})">Remover</button>
+    </li>
+  `).join("");
+
+      periodicList.innerHTML = config.periodicAmortizations.map((a, i) => {
+        const unitText = a.unit === "years" ? "ano(s)" : "mês(es)";
+        return `
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <span>${money(a.amount)} a cada ${a.every} ${unitText}, a partir da parcela ${a.startInstallment}</span>
+        <button class="btn btn-sm btn-outline-danger" onclick="removePeriodic(${i})">Remover</button>
+      </li>
+    `;
+      }).join("");
+    }
+
+    function getExtraAmortization(installmentNumber) {
+      let total = 0;
+
+      for (const a of config.oneTimeAmortizations) {
+        const diff = monthDiff(config.firstDueDate, a.date);
+        if (diff + 1 === installmentNumber) total += Number(a.amount);
+      }
+
+      for (const a of config.periodicAmortizations) {
+        const interval = a.unit === "years" ? a.every * 12 : a.every;
+        if (installmentNumber >= a.startInstallment) {
+          const delta = installmentNumber - a.startInstallment;
+          if (delta % interval === 0) total += Number(a.amount);
+        }
+      }
+
+      return total;
+    }
+
+    function calculateSac() {
+      const financed = config.propertyValue - config.downPayment;
+      const monthlyRate = Math.pow(1 + config.annualRate / 100, 1 / 12) - 1;
+      const sacAmortization = financed / config.months;
+
+      let balance = financed;
+      let rows = [];
+      let totalPaid = 0;
+      let totalInterest = 0;
+
+      for (let i = 1; i <= config.months && balance > 0.01; i++) {
+        const interest = balance * monthlyRate;
+        const regularAmortization = Math.min(sacAmortization, balance);
+        const extra = Math.min(getExtraAmortization(i), balance - regularAmortization);
+        const payment = interest + regularAmortization;
+
+        balance -= regularAmortization + extra;
+        if (balance < 0.01) balance = 0;
+
+        totalPaid += payment + extra;
+        totalInterest += interest;
+
+        rows.push({
+          number: i,
+          payment,
+          interest,
+          regularAmortization,
+          extra,
+          balance
+        });
+      }
+
+      return {
+        financed,
+        rows,
+        totalPaid,
+        totalInterest,
+        initialPayment: rows[0]?.payment ?? 0,
+        initialInterest: rows[0]?.interest ?? 0,
+        initialAmortization: rows[0]?.regularAmortization ?? 0
+      };
+    }
+
+    function render() {
+      const result = calculateSac();
+      const last = result.rows.length;
+      const years = Math.floor(last / 12);
+      const remainingMonths = last % 12;
+
+      summary.innerHTML = `
+    ${summaryCard("Conclusão", `${years} ano(s) e ${remainingMonths} mês(es)`)}
+    ${summaryCard("Total pago", money(result.totalPaid))}
+    ${summaryCard("% sobre financiamento inicial", percent(result.totalPaid / result.financed * 100))}
+    ${summaryCard("Total pago em juros", money(result.totalInterest))}
+    ${summaryCard("Parcela inicial", money(result.initialPayment))}
+    ${summaryCard("Juros na parcela inicial", money(result.initialInterest))}
+    ${summaryCard("Amortização SAC inicial", money(result.initialAmortization))}
+  `;
+
+      installmentsBody.innerHTML = result.rows.map(r => `
+    <tr>
+      <td>${r.number}</td>
+      <td>${money(r.payment)}</td>
+      <td>${money(r.interest)}</td>
+      <td>${money(r.regularAmortization)}</td>
+      <td>${money(r.extra)}</td>
+      <td>${money(r.balance)}</td>
+    </tr>
+  `).join("");
+    }
+
+    function summaryCard(title, value) {
+      return `
+    <div class="col-md-3">
+      <div class="card h-100 shadow-sm">
+        <div class="card-body">
+          <div class="text-muted small">${title}</div>
+          <div class="fw-bold">${value}</div>
+        </div>
+      </div>
+    </div>
+  `;
+    }
+
+    function saveAndCalculate() {
+      readForm();
+      saveConfig();
+      render();
+
+      const modal = bootstrap.Modal.getInstance(document.getElementById("configModal"));
+      modal.hide();
+    }
+
+    document.getElementById("configModal").addEventListener("show.bs.modal", fillForm);
+
+    fillForm();
+    render();
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+
+</html>
