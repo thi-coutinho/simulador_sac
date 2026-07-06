@@ -23,8 +23,8 @@
         <table class="table table-sm table-striped align-middle mb-0">
           <thead>
             <tr>
+              <th>#</th>
               <th>Parcela</th>
-              <th>Valor da parcela</th>
               <th>Juros</th>
               <th>Amortização SAC</th>
               <th>Amortização extra</th>
@@ -312,14 +312,15 @@
       const remainingMonths = last % 12;
 
       summary.innerHTML = `
+      ${summaryCard("Valor do imóvel", money(config.propertyValue))}
+      ${summaryCard("Entrada", money(config.downPayment))}
+      ${summaryCard("Taxa efetiva a.a.", percent(config.annualRate))}
+      ${summaryCard("Valor financiado", money(result.financed))}
     ${summaryCard("Conclusão", `${years} ano(s) e ${remainingMonths} mês(es)`)}
     ${summaryCard("Total pago", money(result.totalPaid))}
     ${summaryCard("% sobre financiamento inicial", percent(result.totalPaid / result.financed * 100))}
     ${summaryCard("Total pago em juros", money(result.totalInterest))}
-    ${summaryCard("Parcela inicial", money(result.initialPayment))}
-    ${summaryCard("Juros na parcela inicial", money(result.initialInterest))}
-    ${summaryCard("Amortização SAC inicial", money(result.initialAmortization))}
-  `;
+    `;
 
       installmentsBody.innerHTML = result.rows.map(r => `
     <tr>
