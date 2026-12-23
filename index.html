@@ -10,7 +10,7 @@
 
 <body class="bg-light">
   <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
       <div>
         <h1 class="h3 mb-0">Simulador de financiamento SAC</h1>
         <div id="activeFinancingName" class="text-muted small"></div>
@@ -24,15 +24,20 @@
     <div id="summary" class="row g-3 mb-4"></div>
 
     <div class="card">
-      <div class="card-header fw-semibold">Parcelas</div>
-      <div class="table-responsive">
-        <table class="table table-sm table-striped align-middle mb-0">
-          <thead>
+      <div class="card-header fw-semibold">Parcelas
+        <div class="small fw-normal text-muted">A TR já está no saldo corrigido. A amortização extra inclui o complemento do mínimo e os pagamentos programados.</div>
+      </div>
+      <div class="table-responsive" style="max-height:65vh">
+        <table class="table small text-end text-nowrap table-striped align-middle mb-0">
+          <thead class="sticky-top table-light">
             <tr>
               <th>#</th>
-              <th>Parcela</th>
+              <th>Vencimento</th>
+              <th>Correção (TR)</th>
               <th>Juros</th>
               <th>Amortização SAC</th>
+              <th>Seguros e tarifas</th>
+              <th>Prestação base</th>
               <th>Amortização extra</th>
               <th>Total pago</th>
               <th>Saldo devedor</th>
@@ -66,8 +71,8 @@
                 oninput="renameCurrentFinancing()">
             </div>
 
-            <div class="col-md-3 d-flex gap-2">
-              <button class="btn btn-outline-success flex-fill" onclick="newFinancing()">Novo</button>
+            <div class="col-md-3 d-flex flex-wrap gap-2"><button class="btn btn-success flex-fill" onclick="newFinancing()">Novo</button>
+              <button class="btn btn-outline-success flex-fill" onclick="newFinancing(true)">Duplicar</button>
               <button class="btn btn-outline-danger flex-fill" onclick="deleteCurrentFinancing()">Excluir</button>
             </div>
 
@@ -80,25 +85,21 @@
             <div class="col-md-3">
               <label class="form-label">Valor do imóvel</label>
               <input id="propertyValue" class="form-control" type="number" step="0.01">
-              <small class="text-muted">Default: R$ 1.000.000,00</small>
             </div>
 
             <div class="col-md-3">
               <label class="form-label">Valor de entrada</label>
               <input id="downPayment" class="form-control" type="number" step="0.01">
-              <small class="text-muted">Default: R$ 500.000,00</small>
             </div>
 
             <div class="col-md-3">
-              <label class="form-label">Taxa efetiva a.a. (%)</label>
+              <label class="form-label">Juros efetivos a.a. (%)</label>
               <input id="annualRate" class="form-control" type="number" step="0.01">
-              <small class="text-muted">Default: 11,49% a.a.</small>
             </div>
 
             <div class="col-md-3">
               <label class="form-label">Meses de financiamento</label>
               <input id="months" class="form-control" type="number" step="1">
-              <small class="text-muted">Default: 420 meses</small>
             </div>
 
             <div class="col-md-3">
@@ -109,11 +110,38 @@
             <div class="col-md-3">
               <label class="form-label">Valor mínimo da parcela</label>
               <input id="minimumPayment" class="form-control" type="number" step="0.01">
-              <small class="text-muted">Use 0 para desativar</small>
+              <small class="text-muted">Inclui seguros e tarifas. Extras programados ficam à parte. Use 0 para desativar.</small>
             </div>
           </div>
 
           <hr>
+
+          <details class="mb-4">
+            <summary class="fw-semibold text-primary">Encargos e correção monetária</summary>
+            <p class="small text-muted mt-2">Valores ilustrativos. Consulte os encargos e o índice na proposta do banco e estime a TR anual. Use zero para desativar cada item.</p>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label" for="annualTR">TR anual estimada (%)</label>
+                <input id="annualTR" class="form-control" type="number" step="0.01">
+                <small class="text-muted">Taxa Referencial usada para corrigir o saldo e a amortização SAC.</small>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="initialMIP">Seguro MIP inicial (R$)</label>
+                <input id="initialMIP" class="form-control" type="number" step="0.01">
+                <small class="text-muted">Morte e invalidez permanente. Varia com o saldo devedor.</small>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="monthlyDFI">Seguro DFI mensal (R$)</label>
+                <input id="monthlyDFI" class="form-control" type="number" step="0.01">
+                <small class="text-muted">Danos físicos ao imóvel. Valor mensal fixo.</small>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="administrativeFee">Tarifa administrativa mensal (R$)</label>
+                <input id="administrativeFee" class="form-control" type="number" step="0.01">
+                <small class="text-muted">Valor fixo pela administração do contrato.</small>
+              </div>
+            </div>
+          </details>
 
           <h6>Amortizações com data definida</h6>
           <div class="row g-2 mb-2">
@@ -163,16 +191,22 @@
 
   <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
 
+  <script src="sac.js"></script>
   <script>
     const SHARE_PARAM = "s";
-    const STORAGE_KEY = "sac-simulator-state";
-    const OLD_STORAGE_KEY = "sac-simulator-config";
+    const STORAGE_KEY = "sac-simulator-v2";
+    const numericFields = ["propertyValue", "downPayment", "annualRate", "months",
+      "minimumPayment", "annualTR", "initialMIP", "monthlyDFI", "administrativeFee"];
 
     const defaultFinancingValues = {
       name: "Meu financiamento",
       propertyValue: 1000000,
       downPayment: 500000,
       annualRate: 11.49,
+      annualTR: 2,
+      initialMIP: 150,
+      monthlyDFI: 60,
+      administrativeFee: 25,
       months: 420,
       minimumPayment: 0,
       firstDueDate: new Date().toISOString().slice(0, 10),
@@ -207,46 +241,11 @@
       };
     }
 
-    function compactFinancing(financing) {
-      return [
-        financing.name || "Sem nome",
-        Number(financing.propertyValue || 0),
-        Number(financing.downPayment || 0),
-        Number(financing.annualRate || 0),
-        Number(financing.months || 0),
-        Number(financing.minimumPayment || 0),
-        financing.firstDueDate || defaultFinancingValues.firstDueDate,
-        (financing.oneTimeAmortizations || []).map(a => [a.date, Number(a.amount || 0)]),
-        (financing.periodicAmortizations || []).map(a => [Number(a.amount || 0), Number(a.every || 0), a.unit === "years" ? 1 : 0, Number(a.startInstallment || 1)])
-      ];
-    }
-
-    function expandFinancing(payload) {
-      if (!Array.isArray(payload)) {
-        throw new Error("Formato de compartilhamento inválido.");
-      }
-
-      return normalizeFinancing({
-        id: createId(),
-        name: `${payload[0] || "Financiamento compartilhado"} - compartilhado`,
-        propertyValue: Number(payload[1] || defaultFinancingValues.propertyValue),
-        downPayment: Number(payload[2] || defaultFinancingValues.downPayment),
-        annualRate: Number(payload[3] || defaultFinancingValues.annualRate),
-        months: Number(payload[4] || defaultFinancingValues.months),
-        minimumPayment: Number(payload[5] || 0),
-        firstDueDate: payload[6] || defaultFinancingValues.firstDueDate,
-        oneTimeAmortizations: Array.isArray(payload[7])
-          ? payload[7].map(a => ({ date: a[0], amount: Number(a[1] || 0) })).filter(a => a.date && a.amount > 0)
-          : [],
-        periodicAmortizations: Array.isArray(payload[8])
-          ? payload[8].map(a => ({
-            amount: Number(a[0] || 0),
-            every: Number(a[1] || 0),
-            unit: Number(a[2] || 0) === 1 ? "years" : "months",
-            startInstallment: Number(a[3] || 1)
-          })).filter(a => a.amount > 0 && a.every > 0 && a.startInstallment > 0)
-          : []
-      });
+    function validConfig(c) {
+      return numericFields.every(key => Number.isFinite(c[key]) && c[key] >= 0)
+        && c.downPayment <= c.propertyValue && Number.isInteger(c.months)
+        && c.months >= 1 && c.months <= 1200
+        && /^\d{4}-\d{2}-\d{2}$/.test(c.firstDueDate) && Number.isFinite(Date.parse(c.firstDueDate));
     }
 
     function encodeFinancing(financing) {
@@ -254,7 +253,7 @@
         throw new Error("Biblioteca de compressão não carregada.");
       }
 
-      return LZString.compressToEncodedURIComponent(JSON.stringify(compactFinancing(financing)));
+      return LZString.compressToEncodedURIComponent(JSON.stringify(financing));
     }
 
     function decodeFinancing(encoded) {
@@ -268,7 +267,16 @@
         throw new Error("Não foi possível ler o financiamento compartilhado.");
       }
 
-      return expandFinancing(JSON.parse(text));
+      const item = normalizeFinancing(JSON.parse(text));
+      if (!validConfig(item)) throw new Error("Dados inválidos");
+      item.id = createId();
+      item.name += " - compartilhado";
+      item.oneTimeAmortizations = item.oneTimeAmortizations.filter(a =>
+        typeof a.date === "string" && Number.isFinite(Date.parse(a.date)) && Number.isFinite(a.amount) && a.amount > 0);
+      item.periodicAmortizations = item.periodicAmortizations.filter(a =>
+        Number.isFinite(a.amount) && a.amount > 0 && Number.isInteger(a.every) && a.every > 0
+        && Number.isInteger(a.startInstallment) && a.startInstallment > 0 && ["months", "years"].includes(a.unit));
+      return item;
     }
 
     function importSharedFinancingIfPresent(currentState) {
@@ -310,21 +318,6 @@
         return { activeId, financings };
       }
 
-      const oldConfig = localStorage.getItem(OLD_STORAGE_KEY);
-
-      if (oldConfig) {
-        const migrated = normalizeFinancing({
-          ...JSON.parse(oldConfig),
-          id: createId(),
-          name: "Financiamento importado"
-        });
-
-        return {
-          activeId: migrated.id,
-          financings: [migrated]
-        };
-      }
-
       const first = createFinancing();
 
       return {
@@ -361,11 +354,7 @@
       `).join("");
 
       financingName.value = config.name;
-      propertyValue.value = config.propertyValue;
-      downPayment.value = config.downPayment;
-      annualRate.value = config.annualRate;
-      months.value = config.months;
-      minimumPayment.value = config.minimumPayment ?? 0;
+      for (const key of numericFields) document.getElementById(key).value = config[key];
       firstDueDate.value = config.firstDueDate;
 
       renderAmortizationLists();
@@ -375,16 +364,25 @@
       config = getActiveConfig();
 
       config.name = financingName.value || "Sem nome";
-      config.propertyValue = Number(propertyValue.value || defaultFinancingValues.propertyValue);
-      config.downPayment = Number(downPayment.value || defaultFinancingValues.downPayment);
-      config.annualRate = Number(annualRate.value || defaultFinancingValues.annualRate);
-      config.months = Number(months.value || defaultFinancingValues.months);
-      config.firstDueDate = firstDueDate.value || defaultFinancingValues.firstDueDate;
-      config.minimumPayment = Number(minimumPayment.value || 0);
+      const values = { firstDueDate: firstDueDate.value };
+      for (const key of numericFields) {
+        const input = document.getElementById(key);
+        input.required = true;
+        input.min = key === "months" ? 1 : 0;
+        if (key === "months") input.max = 1200;
+        if (!input.reportValidity()) return false;
+        values[key] = input.valueAsNumber;
+      }
+      if (!validConfig(values)) {
+        alert("Confira a data e a entrada, que não pode superar o valor do imóvel.");
+        return false;
+      }
+      Object.assign(config, values);
+      return true;
     }
 
     function openFinancing(id) {
-      readForm();
+      if (!readForm()) { savedFinancingSelect.value = state.activeId; return; }
       saveState();
 
       state.activeId = id;
@@ -395,15 +393,15 @@
       saveState();
     }
 
-    function newFinancing() {
-      readForm();
+    function newFinancing(duplicate = false) {
+      if (!readForm()) return;
 
       const base = structuredClone(getActiveConfig());
-      const newItem = normalizeFinancing({
+      const newItem = duplicate ? normalizeFinancing({
         ...base,
         id: createId(),
         name: `${base.name || "Financiamento"} - cópia`
-      });
+      }) : createFinancing();
 
       state.financings.push(newItem);
       state.activeId = newItem.id;
@@ -448,18 +446,6 @@
       saveState();
     }
 
-    function addMonths(date, monthsToAdd) {
-      const d = new Date(date + "T00:00:00");
-      d.setMonth(d.getMonth() + monthsToAdd);
-      return d;
-    }
-
-    function monthDiff(fromDate, toDate) {
-      const from = new Date(fromDate + "T00:00:00");
-      const to = new Date(toDate + "T00:00:00");
-      return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
-    }
-
     function addOneTime() {
       const date = oneTimeDate.value;
       const amount = Number(oneTimeAmount.value);
@@ -478,7 +464,7 @@
       const unit = periodicUnit.value;
       const startInstallment = Number(periodicStart.value || 1);
 
-      if (amount <= 0 || every <= 0 || startInstallment <= 0) return;
+      if (!Number.isInteger(every) || !Number.isInteger(startInstallment) || amount <= 0 || every <= 0 || startInstallment <= 0) return;
 
       config.periodicAmortizations.push({ amount, every, unit, startInstallment });
 
@@ -517,133 +503,73 @@
       }).join("");
     }
 
-    function getExtraAmortization(installmentNumber) {
-      let total = 0;
-
-      for (const a of config.oneTimeAmortizations) {
-        const diff = monthDiff(config.firstDueDate, a.date);
-        if (diff + 1 === installmentNumber) total += Number(a.amount);
-      }
-
-      for (const a of config.periodicAmortizations) {
-        const interval = a.unit === "years" ? a.every * 12 : a.every;
-        if (installmentNumber >= a.startInstallment) {
-          const delta = installmentNumber - a.startInstallment;
-          if (delta % interval === 0) total += Number(a.amount);
-        }
-      }
-
-      return total;
+    function summaryGroup(title, items) {
+      return `<section class="col-lg-4">
+        <div class="card card-body h-100">
+          <h2 class="h6 text-primary">${title}</h2>
+          <dl class="mb-0 small">
+            ${items.map(([label, value], index) => `
+              <div class="d-flex flex-wrap justify-content-between gap-1 py-2 ${index ? "border-top" : ""}">
+                <dt class="fw-normal">${label}</dt><dd class="mb-0 fw-semibold">${value}</dd>
+              </div>`).join("")}
+          </dl>
+        </div>
+      </section>`;
     }
 
-    function calculateSac() {
-      const financed = config.propertyValue - config.downPayment;
-      const monthlyRate = Math.pow(1 + config.annualRate / 100, 1 / 12) - 1;
-      const sacAmortization = financed / config.months;
-
-      let balance = financed;
-      let rows = [];
-      let totalPaid = 0;
-      let totalInterest = 0;
-
-      for (let i = 1; i <= config.months && balance > 0.01; i++) {
-        const interest = balance * monthlyRate;
-        const regularAmortization = Math.min(sacAmortization, balance);
-        const basePayment = interest + regularAmortization;
-
-        const minimumPayment = Number(config.minimumPayment || 0);
-        const extraByMinimumPayment = Math.max(0, minimumPayment - basePayment);
-
-        const plannedExtra = getExtraAmortization(i);
-
-        const maxExtra = Math.max(0, balance - regularAmortization);
-        const extra = Math.min(plannedExtra + extraByMinimumPayment, maxExtra);
-
-        const totalMonthPayment = basePayment + extra;
-
-        balance -= regularAmortization + extra;
-        if (balance < 0.01) balance = 0;
-
-        totalPaid += totalMonthPayment;
-        totalInterest += interest;
-
-        rows.push({
-          number: i,
-          payment: basePayment,
-          interest,
-          regularAmortization,
-          extra,
-          totalMonthPayment,
-          balance
-        });
-      }
-
-      return {
-        financed,
-        rows,
-        totalPaid,
-        totalInterest,
-        initialPayment: rows[0]?.payment ?? 0,
-        initialInterest: rows[0]?.interest ?? 0,
-        initialAmortization: rows[0]?.regularAmortization ?? 0
-      };
+    function formatTerm(months) {
+      if (!months) return "Sem financiamento";
+      const years = Math.floor(months / 12);
+      const remainder = months % 12;
+      return [
+        years && years + (years === 1 ? " ano" : " anos"),
+        remainder && remainder + (remainder === 1 ? " mês" : " meses")
+      ].filter(Boolean).join(" e ");
     }
 
     function render() {
       config = getActiveConfig();
-
-      const result = calculateSac();
-      const last = result.rows.length;
-      const years = Math.floor(last / 12);
-      const remainingMonths = last % 12;
-
-      activeFinancingName.textContent = `Financiamento aberto: ${config.name}`;
-
-      summary.innerHTML = `
-        ${summaryCard("Financiamento", escapeHtml(config.name))}
-        ${summaryCard("Valor do imóvel", money(config.propertyValue))}
-        ${summaryCard("Entrada", money(config.downPayment))}
-        ${summaryCard("Taxa efetiva a.a.", percent(config.annualRate))}
-        ${summaryCard("Valor financiado", money(result.financed))}
-        ${summaryCard("Conclusão", `${years} ano(s) e ${remainingMonths} mês(es)`)}
-        ${summaryCard("Total pago", money(result.totalPaid))}
-        ${summaryCard("% sobre financiamento inicial", percent(result.totalPaid / result.financed * 100))}
-        ${summaryCard("Total pago em juros", money(result.totalInterest))}
-      `;
+      const result = calculateSac(config);
+      const term = result.rows.length;
+      activeFinancingName.textContent = config.name;
+      summary.innerHTML = summaryGroup("Imóvel e crédito", [
+        ["Valor do imóvel", money(config.propertyValue)],
+        ["Entrada", money(config.downPayment)],
+        ["Valor financiado", money(result.financed)],
+        ["Juros efetivos a.a.", percent(config.annualRate)],
+        ["TR estimada a.a.", percent(config.annualTR)]
+      ]) + summaryGroup("Pagamentos", [
+        ["1ª prestação com encargos", money(result.initialPayment)],
+        ["Prazo contratado", config.months + " meses"],
+        ["Quitação", formatTerm(term)],
+        ["Total pago ao banco", money(result.totalPaid)]
+      ]) + summaryGroup("Custo do financiamento", [
+        ["Juros", money(result.totalInterest)],
+        ["Correção monetária", money(result.totalMonetaryCorrection)],
+        ["Seguros (MIP + DFI)", money(result.totalMIP + result.totalDFI)],
+        ["Tarifas", money(result.totalAdministrativeFees)],
+        ["Custo total", money(result.totalFinancingCost)]
+      ]) + `<p class="small text-muted mb-0">Estimativas sujeitas às condições do banco. A primeira prestação exclui extras. O custo total exclui entrada e principal. Os juros efetivos não representam o CET.</p>`;
 
       installmentsBody.innerHTML = result.rows.map(r => `
         <tr>
           <td>${r.number}</td>
-          <td>${money(r.payment)}</td>
+          <td>${r.dueDate.toLocaleDateString("pt-BR")}</td>
+          <td>${money(r.monetaryCorrection)}</td>
           <td>${money(r.interest)}</td>
           <td>${money(r.regularAmortization)}</td>
+          <td>${money(r.monthlyCharges)}</td>
+          <td>${money(r.basePayment)}</td>
           <td>${money(r.extra)}</td>
-          <td>${money(r.totalMonthPayment)}</td>
+          <td class="fw-semibold">${money(r.totalMonthPayment)}</td>
           <td>${money(r.balance)}</td>
-        </tr>
-      `).join("");
-    }
-
-    function summaryCard(title, value) {
-      return `
-        <div class="col-md-3">
-          <div class="card h-100 shadow-sm">
-            <div class="card-body">
-              <div class="text-muted small">${title}</div>
-              <div class="fw-bold">${value}</div>
-            </div>
-          </div>
-        </div>
-      `;
+        </tr>`).join("") || '<tr><td colspan="10" class="text-center py-3">Imóvel pago integralmente na entrada.</td></tr>';
     }
 
     async function copyShareLink() {
-      readForm();
-      saveState();
-
       try {
         const encoded = encodeFinancing(getActiveConfig());
-        const url = `${window.location.origin}${window.location.pathname}?${SHARE_PARAM}=${encoded}`;
+        const url = `${window.location.href.split(/[?#]/)[0]}?${SHARE_PARAM}=${encoded}`;
 
         if (navigator.clipboard && window.isSecureContext) {
           await navigator.clipboard.writeText(url);
@@ -683,7 +609,7 @@
     }
 
     function saveAndCalculate() {
-      readForm();
+      if (!readForm()) return;
       saveState();
       fillForm();
       render();
@@ -701,7 +627,16 @@
         .replaceAll("'", "&#039;");
     }
 
-    document.getElementById("configModal").addEventListener("show.bs.modal", fillForm);
+    const editor = document.getElementById("configModal");
+    editor.addEventListener("show.bs.modal", () => {
+      editor.querySelector("details").open = false;
+      fillForm();
+    });
+    editor.addEventListener("hidden.bs.modal", () => {
+      state = loadState();
+      fillForm();
+      render();
+    });
 
     saveState();
     fillForm();
